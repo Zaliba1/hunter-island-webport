@@ -103,7 +103,7 @@ export async function battleBackdrop(v,frame,battle,activeId) {
     if(active){
       fighter.classList.add('ipad-acting');
       const waiting=await unit(v,stage,m,700-203*i,704,148);
-      waiting.classList.add('ipad-waiting');waiting.removeAttribute('data-combatant');
+      waiting.classList.add('ipad-waiting');waiting.dataset.waitingFor=m.id;waiting.removeAttribute('data-combatant');
     }
   }
   return stage;
@@ -119,6 +119,7 @@ export async function battleScene(v,frame) {
   for(const [i,m] of enemies.entries()){
     const def=v.c.combat.monsters.get(m.monsterId),x=cx(i);
     const fighter=place(stage,el('div',null,'ipad-fighter'),x-90,185,180,158);
+    fighter.classList.add('ipad-enemy');
     fighter.dataset.combatant=m.id;
     await sprite(v,fighter,m.monsterId+'.png',90,79,undefined,150);
     caption(stage,def.name,x-94,17,188,47,'ipad-enemy-name ipad-battle-hud');

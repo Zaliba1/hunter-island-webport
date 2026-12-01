@@ -270,6 +270,7 @@ function cleanScope(story, scope) {
 }
 
 export function clearStoryScene(story) {
+  delete story.view.showBattingOrder;
   story.view.backgrounds = [];
   story.view.background = null;
   story.view.canvases = story.view.canvases.filter(layer => layer.notification);

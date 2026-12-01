@@ -227,7 +227,8 @@ export async function canvasNodes(v,stage,file,choices=[],choiceName=opt=>opt.id
       host=spriteButton(group,choiceName(choice),()=>v.act({kind:'respond',choice:choice.id}),left,top,w,h);
       host.classList.add('figure-button');host.title=choiceName(choice);
     }
-    await sprite(v,host,name,(choice?0:left)+w/2,(choice?0:top)+h/2,w,h,sheet);
+    const image=await sprite(v,host,name,(choice?0:left)+w/2,(choice?0:top)+h/2,w,h,sheet);
+    if(node.flash)image?.classList.add('ipad-flashing');
     const key=node.children?.text?.localizationKey;
     if(key)caption(host,v.c.strings[key] || key,choice?0:left,(choice?0:top)+h*.65,w,h*.3,'ipad-canvas-label');
   }

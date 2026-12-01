@@ -141,9 +141,11 @@ async function explicitFight(c,g,source,level,background,context) {
 }
 function combatStep(c,g,action) {
   const battle = {...g.fight.battle,seed:g.seed,visitedTownCount:g.visited.length};
-  const next = action.kind === 'enemy' ? Combat.takeEnemyTurn(c.combat,battle) : Combat.takeCombatAction(c.combat,battle,action);
+  let performed=action;
+  const next = action.kind === 'enemy' ? Combat.takeEnemyTurn(c.combat,battle,choice=>{performed=choice;}) : Combat.takeCombatAction(c.combat,battle,action);
   g.fight.battle = next;
   g.seed = next.seed;
+  return performed;
 }
 function finishPlace(g,context,index) {
   if (context.kind === 'poi') {
@@ -352,6 +354,10 @@ export async function advance(c,g,present=() => {}) {
       case 'presentation':
         present(effect);
         await Scripts.resolveEffect(c.scripts,g.story); continue;
+      case 'party':
+        // ShowBattingOrder adds the living party to the current scene and calls next immediately.
+        g.story.view.showBattingOrder=true;
+        await Scripts.resolveEffect(c.scripts,g.story); continue;
       case 'monster': {
         const {type,arguments:args} = effect.creationData;
         const member = addMember(g,c,type,Number(args?.jobArguments?.level || 1),Number(args?.tier ?? 0));
@@ -360,8 +366,10 @@ export async function advance(c,g,present=() => {}) {
       }
       case 'move':
         await Scripts.resolveEffect(c.scripts,g.story);
+        delete g.story.view.showBattingOrder;
         if (effect.to === 'town') townArrival(c,g,effect.town || g.lastTown);
         else worldArrival(c,g,effect.poi || g.lastTown,true);
+        present({type:'PlaceScene',place:{...g.place},view:structuredClone(g.story.view)});
         continue;
       case 'battle': {
         const level = Number(effect.challengeLevel ?? 1);
@@ -499,7 +507,7 @@ async function respond(c,g,screen,a) {
     case 'combat':
       if (a.kind === 'combatEnd') {await finishCombat(c,g);return;}
       if (a.kind === 'combatAction') {
-        combatStep(c,g,a.action);
+        const performed=combatStep(c,g,a.action);
         if(a.action.kind==='skill')Scripts.notifyStory(g.story,'enemyOrderSet');
         if (a.action.kind === 'capture' && g.fight.battle.state.combatants.some(m=>m.id===a.action.targetId && m.captured))
           Scripts.notifyStory(g.story,'captureSuccess');
@@ -509,7 +517,7 @@ async function respond(c,g,screen,a) {
           const key=g.story.chats.includes('Spirits.'+first)?'2Summon'+a.action.monsterId:first;
           if(c.scripts.chats.Spirits[key])Scripts.queueEvent(g.story,'chat:Spirits.'+key);
         }
-        return;
+        return performed;
       }
       break;
     case 'building': await actInBuilding(c,g,a);return;
@@ -565,10 +573,10 @@ export async function play(c,previous,action,present=() => {}) {
     game.rngVersion = 1;
   }
   const screen = await advance(c,game,present);
-  if (action) await respond(c,game,screen,action);
+  const resolvedAction=action ? await respond(c,game,screen,action) : null;
   // Advancing the story can finish this battle and open the next scene immediately.
   const resolvedBattle = action?.kind === 'combatAction' ? game.fight.battle : null;
-  return {game,screen:action ? await advance(c,game,present) : screen,resolvedBattle};
+  return {game,screen:action ? await advance(c,game,present) : screen,resolvedBattle,resolvedAction};
 }
 export async function checkResume(c,game,screen){
   if(game.place.mode==='dungeon'){

@@ -17,6 +17,12 @@ export async function storyScreen(v,area) {
   if(s.kind!=='party') {
     const bg=g.story.view.background || g.fight?.battle.encounter.background;
     if(bg)await landscape(v,frame,bg,!!g.fight);
+    if(g.story.view.showBattingOrder){
+      const living=g.team.map(id=>g.roster.find(m=>m.id===id)).filter(m=>m && m.hp!==0);
+      for(const [i,m] of living.entries()){
+        await sprite(v,frame,m.monsterId+'.png',512+(i-(living.length-1)/2)*204.8,384);
+      }
+    }
     for(const layer of g.story.view.canvases){
       const options=s.kind==='canvas' && s.canvasId===layer.id ? s.choices : [];
       await canvasNodes(v,frame,layer.file,options,opt=>choiceTitle(v,opt));
@@ -27,9 +33,14 @@ export async function storyScreen(v,area) {
     const d=(await c.archive.readPlist('Dialogs.plist')).Chat;
     const portraits=new Map();
     for(const entry of s.lines.slice(0,s.index+1))if(entry.image)portraits.set(entry.side,entry);
-    for(const entry of portraits.values())await sprite(v,frame,entry.image,entry.side===1?825:200,402,undefined,690*entry.scale);
+    for(const entry of portraits.values()){
+      const img=await sprite(v,frame,entry.image,entry.side===1?825:200,402,undefined,690*entry.scale);
+      img?.classList.add('ipad-dialog-layer');
+    }
     const height=Math.round(pair(d.fixedSize)[1]*768),y=768-height;
     const body=await panel(v,frame,0,y,1024,height,{key:d.backgroundScale9,title:portraits.size?line.speaker:''});
+    body.classList.add('ipad-dialog-layer');
+    if(body.previousElementSibling?.classList.contains('ipad-tab'))body.previousElementSibling.classList.add('ipad-dialog-layer');
     const [ix,iy]=pair(d.textIndentPercent);
     const text=caption(body,line.text,ix*1024,iy*height,(1-2*ix)*1024,height*(1-2*iy),'ipad-chat-text line');
     text.style.fontSize=Number(d.fontSize)*1.6+'px';

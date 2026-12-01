@@ -302,7 +302,7 @@ function energyAfter(previous,state) {
   return energy;
 }
 
-export function takeEnemyTurn(content, battle) {
+export function takeEnemyTurn(content, battle, onChoice) {
   const actor = actorOf(battle.state);
   if (battle.state.phase !== 'awaiting-command' || !actor || actor.side === 'player' && !actor.berserk && !actor.spirit) throw new Error('Kein automatischer Zug.');
   const draw = randomSource(battle.seed);
@@ -315,6 +315,8 @@ export function takeEnemyTurn(content, battle) {
     action = {plan:{effect:'delay'},targetIds:[]};
   }
   const state = runAbility(content,battle,action,random);
+  onChoice?.(action.plan.effect==='delay' ? {kind:'delay'} :
+    {kind:'skill',slot:action.plan.slot,targetIds:action.targetIds});
   return withScript({...battle, state, energy:energyAfter(battle,state), seed:draw.seed, history:[...history].map(([key,ids]) => [key,[...ids]])});
 }
 

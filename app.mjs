@@ -9,11 +9,11 @@ import { questProgress } from './events.mjs';
 import { renderCombat,experienceForNextLevel } from './combat.mjs';
 import { el,button,picture,select } from './ui.mjs';
 import { storyScreen,rewardScreen } from './scenes.mjs';
-import {gameFrame} from './ipad-ui.mjs';
+import {gameFrame,landscape} from './ipad-ui.mjs';
 import {battleScene} from './ipad-battle.mjs';
 import { buildingScreen,placeScreen } from './places.mjs';
 import { animateMapMove } from './world-view.mjs';
-import { playBattleEffects,playStoryEffects } from './presentation.mjs';
+import { playBattleEffects,playStoryEffects,sceneFade } from './presentation.mjs';
 import { showBestiary,showMap } from './field-guide.mjs';
 import { languages,translate } from './language.mjs';
 import {advanceMapFrame,createCloudLayer,createSlotSeeds,enterMapScene,startTitleStream,updateCloudLayer} from './scene-random.mjs';
@@ -122,30 +122,62 @@ async function apply(action) {
     const record=await writeSlot(catalog.hash,slot,revision,next.game), before=game;
     sceneFrames=0;
     revision=record.revision;records[slot-1]=record;game=next.game;screen=next.screen;
-    const v={c:catalog,g:game,assets,t};
+    const v={c:catalog,g:game,assets,t,showBackground:async(frame,cue)=>{
+      if(!frame.classList.contains('ipad-frame'))return;
+      if(cue.newScene)frame.replaceChildren();
+      await landscape(v,frame,cue.file);
+    }};
     let faceRight=false;
     if(action.kind==='walk' || action.kind==='room'){
       const canvas=root.querySelector('.map-stage canvas[aria-label]');
       try { faceRight=await animateMapMove(canvas,action.id); } catch(error) { alertError(error); }
     }
-    if(action.kind==='combatAction')await playBattleEffects(root,v,before.fight?.battle,next.resolvedBattle,action.action,sound).catch(alertError);
+    if(action.kind==='combatAction')await playBattleEffects(root,v,before.fight?.battle,next.resolvedBattle,next.resolvedAction ?? action.action,sound).catch(alertError);
+    if(action.kind==='respond' && before.story.pending?.kind==='chat' && before.story.pending.key!==game.story.pending?.key){
+      for(const node of root.querySelectorAll('.ipad-dialog-layer'))node.hidden=true;
+    }
+    let stagedPlace=null;
+    async function presentPlace(cue){
+      const visible=root.querySelector('.ipad-frame');
+      const sameMap=stagedPlace===cue.place.mode && cue.place.mode==='world';
+      const area=el('div',null,'play-area');area.inert=true;
+      const view=gameFrame(area);
+      const state={...game,place:cue.place,fight:null,notice:null,story:{...game.story,view:cue.view}};
+      const [prepared,transition]=await Promise.allSettled([
+        placeScreen({...v,g:state,s:{kind:cue.place.mode},frame:view.frame,showJournal,showTeam,showOptions},area),
+        sameMap?null:sceneFade(visible,false,.25),
+      ]);
+      if(prepared.status==='rejected' || transition.status==='rejected'){
+        transition.value?.remove();prepared.value?.();view.dispose();
+        throw prepared.reason ?? transition.reason;
+      }
+      endView();cleanFrame=view.dispose;cleanMap=prepared.value;
+      root.replaceChildren(area);root.dataset.screen=cue.place.mode;
+      view.resize();view.frame.dispatchEvent(new Event('gamepresented'));
+      stagedPlace=cue.place.mode;
+      if(!sameMap)await sceneFade(view.frame,true,.25);
+      if(stagedPlace==='town' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        await new Promise(resolve=>setTimeout(resolve,100));
+    }
     if(action.kind==='take' && before.notice?.kind==='loot' && before.place.mode==='world' && screen.kind==='chat'){
       // The battle panel closes onto the current map. The queued dialogue
       // starts after its scene transition and the Wait in the original script.
-      endView();
-      const area=el('div',null,'play-area');area.inert=true;
-      const view=gameFrame(area);cleanFrame=view.dispose;
-      cleanMap=await placeScreen({...v,g:before,s:{kind:'world'},frame:view.frame,showJournal,showTeam,showOptions},area);
-      root.replaceChildren(area);root.dataset.screen='world';view.resize();view.frame.dispatchEvent(new Event('gamepresented'));
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,500));
+      await presentPlace({place:before.place,view:before.story.view});
     }
-    await playStoryEffects(root,cues,v,sound,soundtrack).catch(()=>{});
-    hidePanel();await showGame(faceRight);return true;
+    await playStoryEffects(root,cues,v,sound,soundtrack,presentPlace).catch(alertError);
+    const battleEntry=!before.fight && !!game.fight;
+    const changedPlace=!stagedPlace && before.place.mode!==game.place.mode && ['world','dungeon','town'].includes(screen.kind);
+    if(battleEntry || changedPlace)await sceneFade(root.querySelector('.ipad-frame'),false,.25);
+    hidePanel();await showGame(faceRight);
+    if(battleEntry || changedPlace || (stagedPlace && !['world','town','dungeon'].includes(screen.kind)))await sceneFade(root.querySelector('.ipad-frame'),true,.25);
+    return true;
   } catch(error) {
+    for(const layer of root.querySelectorAll('.scene-shade'))layer.remove();
     alertError(error);return false;
   } finally {
     for(const node of previousControls)node.inert=false;
     loading(false);
+    resumeEnemy(epoch);
   }
 }
 async function start(number, replacement, expectedRevision) {

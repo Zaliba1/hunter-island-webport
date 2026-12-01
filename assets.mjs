@@ -37,17 +37,27 @@ export function createAssets(archive) {
     return images.get(src);
   }
   async function sequence(descriptor) {
-    const sheets=await Promise.all(descriptor.spritesheets.map(async name=>{
+    async function loadSheet(name){
       const meta=file(name+'.plist');
       if(!meta)return null;
       const atlas=await archive.readPlist(meta);
       const src=await url(atlas.metadata.textureFileName || meta.replace(/\.plist$/,'.png'));
       return src ? {atlas,image:await image(src)} : null;
-    }));
+    }
+    const sheets=await Promise.all(descriptor.spritesheets.map(loadSheet));
+    // The original uses a shared frame cache. Slow names the Sleep sheet, but
+    // its exact SpeedDown frame keys live in a different sheet in the same IPA.
+    const frameSheet=descriptor.spriteframeFormat.split('%')[0];
+    let triedFallback=descriptor.spritesheets.includes(frameSheet);
     const frames=[];
     for(let i=0;i<descriptor.numFrames;i++){
       const name=descriptor.spriteframeFormat.replace(/%0?(\d*)d/,(_,width)=>String(Number(descriptor.startFrame || 0)+i).padStart(Number(width), '0'));
-      const sheet=sheets.find(row=>row && Object.hasOwn(row.atlas.frames,name));
+      let sheet=sheets.find(row=>row && Object.hasOwn(row.atlas.frames,name));
+      if(!sheet && !triedFallback){
+        triedFallback=true;
+        const candidate=await loadSheet(frameSheet);
+        if(candidate && Object.hasOwn(candidate.atlas.frames,name)){sheet=candidate;sheets.push(candidate);}
+      }
       if(!sheet)continue;
       const frame=sheet.atlas.frames[name];
       frames.push({image:sheet.image,rect:numbers(frame.frame),trim:numbers(frame.sourceColorRect),size:numbers(frame.sourceSize),rotated:frame.rotated});
