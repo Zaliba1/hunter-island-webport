@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101d22">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./game.css">
+  <title>Hunter Island · Grundspiel</title>
+</head>
+<body>
+  <main id="game" aria-busy="false"></main>
+  <div id="status" role="status" hidden></div>
+  <dialog id="panel" aria-labelledby="panelTitle"></dialog>
+  <noscript>Zum Spielen bitte JavaScript einschalten.</noscript>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
