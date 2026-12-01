@@ -186,7 +186,7 @@ function restoreDialog() {
 }
 async function openFile(file,remember) {
   if(!file || busy)return;
-  loading(true);
+  loading(true);status.hidden=true;
   const msg=root.querySelector('.instructions');
   try {
     if(file.size>LIMITS.archive)throw new Error(t('Die IPA ist größer als 256 MiB.','IPA exceeds 256 MiB.'));
@@ -241,7 +241,8 @@ async function titleScreen() {
   main.append(badge,el('h1','Hunter Island'),el('p',t('Das Grundspiel im Browser','The base game in your browser'),'subtitle'),card);
   const msg=el('p',t('Wähle deine Hunter-Island-IPA 2.02. Grafiken, Musik und Spielstände bleiben auf diesem Gerät.',
     'Choose your Hunter Island 2.02 IPA. Artwork, music and save games stay on this device.'),'instructions');
-  const input=el('input');input.hidden=true;input.type='file';input.accept='.ipa,.zip';
+  // iOS Files can report an IPA under a different document type. openFile validates its contents.
+  const input=el('input');input.hidden=true;input.type='file';
   const remember=el('input');remember.type='checkbox';
   const label=el('label',null,'remember');label.append(remember,document.createTextNode(t('IPA für den nächsten Start merken','Remember the IPA for next time')));
   const pick=button(t('IPA auswählen','Choose IPA'),()=>input.click(),'primary');input.onchange=()=>openFile(input.files[0],remember.checked);
