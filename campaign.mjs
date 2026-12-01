@@ -566,7 +566,9 @@ export async function play(c,previous,action,present=() => {}) {
   }
   const screen = await advance(c,game,present);
   if (action) await respond(c,game,screen,action);
-  return {game,screen:action ? await advance(c,game,present) : screen};
+  // Advancing the story can finish this battle and open the next scene immediately.
+  const resolvedBattle = action?.kind === 'combatAction' ? game.fight.battle : null;
+  return {game,screen:action ? await advance(c,game,present) : screen,resolvedBattle};
 }
 export async function checkResume(c,game,screen){
   if(game.place.mode==='dungeon'){

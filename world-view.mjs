@@ -1,4 +1,5 @@
 import { pair } from './world.mjs';
+import { mapHero } from './map-hero.mjs';
 
 const active = new WeakMap(), tileCaches = new WeakMap();
 const WIDTH = 1024, HEIGHT = 768;
@@ -7,6 +8,7 @@ function begin(canvas) {
   active.get(canvas)?.dispose();
   const controller = new AbortController();
   const handle = {
+    signal: controller.signal,
     dispose() {
       controller.abort();
       if (active.get(canvas) === handle) active.delete(canvas);
@@ -19,6 +21,10 @@ function begin(canvas) {
   canvas.height = HEIGHT;
   canvas.tabIndex = 0;
   return handle;
+}
+
+export function animateMapMove(canvas, id) {
+  return active.get(canvas)?.travel?.(id);
 }
 
 function position(canvas, event) {
@@ -102,47 +108,56 @@ async function tilePicture(map, artwork) {
   return request;
 }
 
-const walkingFrame = gender => 'chardown_' + (['girl', 'female','female_01'].includes(gender) ? 'girl' : 'male') + '_010001.png';
-
-export async function renderOverworld(canvas, world, id, { artwork, onMove, onEnter, overlays = [], gender } = {}) {
+export async function renderOverworld(canvas, world, id, { artwork, onMove, onEnter, overlays = [], hero, faceRight } = {}) {
   const handle = begin(canvas), here = world.points.get(id);
   const width=canvas.width=1024,height=canvas.height=768;
   if (!here) throw new Error('Unbekannter Weltkartenort: ' + id);
-  const idle='charidle_'+(['girl','female','female_01'].includes(gender)?'girl':'male')+'_010000.png';
-  const [terrain,hero,arrow]=await Promise.all([world.tileMap('overworld.tmx'),
-    artwork(idle,'HeroWalkFrames'),artwork('walkArrow.png','pois')]);
+  const [terrain,arrow]=await Promise.all([world.tileMap('overworld.tmx'),artwork('walkArrow.png','pois')]);
   const textures = await Promise.all(terrain.tilesets.map(set => artwork(set.image)));
   if (!handle.current) return handle.dispose;
   if (textures.some(texture => !texture)) throw new Error('Weltkartengrafik fehlt in der IPA.');
   const context = canvas.getContext('2d');
-  const tile = 2 * terrain.tileWidth, centerX = (here.x + 0.5) * tile, centerY = (here.y + 0.5) * tile;
-  const left = Math.max(0, Math.min(world.width * tile - width, centerX - width / 2));
-  const top = Math.max(0, Math.min(world.height * tile - height, centerY - height / 2));
+  const tile = 2 * terrain.tileWidth;
+  let left, top;
   const px = x => (x + 0.5) * tile - left, py = y => (y + 0.5) * tile - top;
-  // The full raster would be 12000 × 11200 pixels. Draw the visible TMX cells at native resolution.
-  const fromX = Math.floor(left / terrain.tileWidth), fromY = Math.floor(top / terrain.tileHeight);
-  const untilX = Math.min(terrain.width, Math.ceil((left + width) / terrain.tileWidth));
-  const untilY = Math.min(terrain.height, Math.ceil((top + height) / terrain.tileHeight));
-  for (const layer of terrain.layers) {
-    if (!layer.visible) continue;
-    for (let y = fromY; y < untilY; y++) for (let x = fromX; x < untilX; x++) {
-      const gid = layer.gids[y * terrain.width + x];
-      if (gid) drawTile(context,terrain,textures,gid,x * terrain.tileWidth - left,y * terrain.tileHeight - top);
-    }
-  }
   const overlayKeys = Array.isArray(overlays) || overlays instanceof Set ? [...overlays] : Object.keys(overlays).filter(key => overlays[key]);
-  for (const name of overlayKeys) {
+  const pictures = await Promise.all(overlayKeys.map(async name => {
     const map = await world.tileMap(name.endsWith('.tmx') ? name : name + '.tmx');
-    const picture = await tilePicture(map, artwork);
-    if (!handle.current) return handle.dispose;
-    context.drawImage(picture, map.offset[0] * tile / 2 - left, map.offset[1] * tile / 2 - top,
-      map.width * tile / 2, map.height * tile / 2);
-  }
+    return {map, picture:await tilePicture(map, artwork)};
+  }));
+  if (!handle.current) return handle.dispose;
   const ends = world.neighbors(id).map(value => world.points.get(value));
-  context.globalAlpha=.6;
-  for(const end of ends)drawSprite(context,arrow,px(end.x),py(end.y),66);
-  context.globalAlpha=1;
-  drawSprite(context,hero,px(here.x),py(here.y),80);
+  const cameraX = x => Math.max(0, Math.min(world.width * tile - width, (x + .5) * tile - width / 2));
+  const cameraY = y => Math.max(0, Math.min(world.height * tile - height, (y + .5) * tile - height / 2));
+  function project(point, progress) {
+    // Let the marker lead the scrolling map and meet the camera at the destination.
+    const follow = progress == null ? 1 : progress;
+    const x = Math.round(cameraX(here.x + (point.x-here.x)*follow));
+    const y = Math.round(cameraY(here.y + (point.y-here.y)*follow));
+    if (x !== left || y !== top) {
+      left=x; top=y;
+      context.clearRect(0,0,width,height);
+      const fromX=Math.floor(left/terrain.tileWidth), fromY=Math.floor(top/terrain.tileHeight);
+      const untilX=Math.min(terrain.width,Math.ceil((left+width)/terrain.tileWidth));
+      const untilY=Math.min(terrain.height,Math.ceil((top+height)/terrain.tileHeight));
+      for (const layer of terrain.layers) if (layer.visible) {
+        for (let ty=fromY;ty<untilY;ty++) for (let tx=fromX;tx<untilX;tx++) {
+          const gid=layer.gids[ty*terrain.width+tx];
+          if (gid) drawTile(context,terrain,textures,gid,tx*terrain.tileWidth-left,ty*terrain.tileHeight-top);
+        }
+      }
+      for (const {map,picture} of pictures) context.drawImage(picture,map.offset[0]*tile/2-left,
+        map.offset[1]*tile/2-top,map.width*tile/2,map.height*tile/2);
+      context.globalAlpha=.6;
+      for (const end of ends) drawSprite(context,arrow,px(end.x),py(end.y),66);
+      context.globalAlpha=1;
+      const clouds=canvas.parentElement?.querySelector('.ipad-clouds');
+      if (clouds) clouds.style.transform='translate('+(cameraX(here.x)-left)+'px,'+(cameraY(here.y)-top)+'px)';
+    }
+    return [px(point.x),py(point.y)];
+  }
+  await mapHero(canvas,handle,{artwork,hero,faceRight,origin:here,project,width:80,stepMs:250,
+    route:target=>ends.some(end=>end.id===target) ? [world.points.get(target)] : []});
   handle.listen('click', event => {
     const [x, y] = position(canvas, event);
     const nearest = ends.reduce((closest, end) => {
@@ -264,7 +279,7 @@ function drawDungeonTile(context,texture,tile,px,py,unit) {
 }
 
 export async function renderDungeon(canvas, layout, roomId, { artwork, onMove, onZone, onTreasure,onWaypoint,
-  explored = [roomId], taken = [], gender } = {}) {
+  explored = [roomId], taken = [], hero, faceRight } = {}) {
   const handle = begin(canvas), current = layout.rooms[roomId];
   if (!current) throw new Error('Raum fehlt in ' + layout.file);
   const visited = new Set(explored), looted = new Set(taken);
@@ -274,8 +289,7 @@ export async function renderDungeon(canvas, layout, roomId, { artwork, onMove, o
   const rooms = [...known].map(id => layout.rooms[id]).filter(Boolean);
   const neighbors = current.links.map(id => layout.rooms[id]);
   const spriteNames = [...new Set(rooms.filter(r => visited.has(r.id) && r.zone?.sprite).map(r => r.zone.sprite))];
-  const [texture, hero, chest, waypoint, spriteList] = await Promise.all([artwork(layout.tileset),
-    artwork(walkingFrame(gender), 'HeroWalkFrames'), artwork('chest.png'),
+  const [texture, chest, waypoint, spriteList] = await Promise.all([artwork(layout.tileset),artwork('chest.png'),
     rooms.some(room => room.waypoint) ? artwork('waypoint.png') : null, Promise.all(spriteNames.map(name => artwork(name)))]);
   if (!handle.current) return handle.dispose;
   if (!texture) throw new Error('Dungeontextur fehlt in ' + layout.file);
@@ -304,7 +318,19 @@ export async function renderDungeon(canvas, layout, roomId, { artwork, onMove, o
     }
     if (current.links.includes(room.id)) ellipse(context, x, y, 9, '#1a261f', '#ecd8a1');
   }
-  drawSprite(context, hero, px(anchor.x), py(anchor.y), unit * 2, 0.9);
+  function route(id) {
+    const door=layout.doors.find(d=>(d.from===roomId&&d.to===id)||(d.to===roomId&&d.from===id));
+    if (!door) return [];
+    const passage=door.path.map(([x,y])=>({x:x+.5,y:y+.5}));
+    if (Math.hypot(passage[0].x-anchor.x,passage[0].y-anchor.y) >
+        Math.hypot(passage.at(-1).x-anchor.x,passage.at(-1).y-anchor.y)) passage.reverse();
+    const [near,far]=passage, end=roomCenter(layout.rooms[id]), horizontal=near.y===far.y;
+    const approach=horizontal?{x:anchor.x,y:near.y}:{x:near.x,y:anchor.y};
+    const arrival=horizontal?{x:end.x,y:far.y}:{x:far.x,y:end.y};
+    return [approach,near,far,arrival,end];
+  }
+  await mapHero(canvas,handle,{artwork,hero,faceRight,origin:anchor,project:p=>[px(p.x),py(p.y)],route,
+    width:unit*2,foot:.9,stepMs:150});
   handle.listen('click', event => {
     const [x, y] = position(canvas, event);
     const room = [current, ...neighbors].find(r => x >= px(r.x) && x < px(r.x + r.width) && y >= py(r.y) && y < py(r.y + r.height));

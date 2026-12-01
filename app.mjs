@@ -12,6 +12,7 @@ import { storyScreen,rewardScreen } from './scenes.mjs';
 import {gameFrame} from './ipad-ui.mjs';
 import {battleScene} from './ipad-battle.mjs';
 import { buildingScreen,placeScreen } from './places.mjs';
+import { animateMapMove } from './world-view.mjs';
 import { playBattleEffects,playStoryEffects } from './presentation.mjs';
 import { showBestiary,showMap } from './field-guide.mjs';
 import { languages,translate } from './language.mjs';
@@ -113,6 +114,8 @@ function exported() {
 async function apply(action) {
   if(busy)return false;
   loading(true);clearTimeout(enemyTimer);status.hidden=true;
+  const previousControls=root.querySelectorAll(':scope > .topbar, :scope > .play-area');
+  for(const node of previousControls)node.inert=true;
   try {
     const cues=[];
     const next=await play(catalog,withSceneFrames(game),action,effect=>cues.push(effect));
@@ -120,7 +123,12 @@ async function apply(action) {
     sceneFrames=0;
     revision=record.revision;records[slot-1]=record;game=next.game;screen=next.screen;
     const v={c:catalog,g:game,assets,t};
-    if(action.kind==='combatAction')await playBattleEffects(root,v,before.fight?.battle,next.game.fight?.battle,action.action,sound).catch(()=>{});
+    let faceRight=false;
+    if(action.kind==='walk' || action.kind==='room'){
+      const canvas=root.querySelector('.map-stage canvas[aria-label]');
+      try { faceRight=await animateMapMove(canvas,action.id); } catch(error) { alertError(error); }
+    }
+    if(action.kind==='combatAction')await playBattleEffects(root,v,before.fight?.battle,next.resolvedBattle,action.action,sound).catch(alertError);
     if(action.kind==='take' && before.notice?.kind==='loot' && before.place.mode==='world' && screen.kind==='chat'){
       // The battle panel closes onto the current map. The queued dialogue
       // starts after its scene transition and the Wait in the original script.
@@ -132,10 +140,13 @@ async function apply(action) {
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,500));
     }
     await playStoryEffects(root,cues,v,sound,soundtrack).catch(()=>{});
-    hidePanel();await showGame();return true;
+    hidePanel();await showGame(faceRight);return true;
   } catch(error) {
     alertError(error);return false;
-  } finally {loading(false);}
+  } finally {
+    for(const node of previousControls)node.inert=false;
+    loading(false);
+  }
 }
 async function start(number, replacement, expectedRevision) {
   if(busy)return;
@@ -364,7 +375,7 @@ function resumeEnemy(token) {
   enemyTimer=setTimeout(()=>{if(epoch===token&&!dialog.open&&!busy)apply({kind:'combatAction',action:{kind:'enemy'}});},600);
 }
 dialog.addEventListener('close',()=>resumeEnemy(epoch));
-async function showGame() {
+async function showGame(faceRight=false) {
   endView();
   const token=epoch;root.dataset.phase='playing';
   trackSceneFrames();
@@ -373,7 +384,7 @@ async function showGame() {
   tools.append(button(t('Questbuch','Journal'),showJournal),button(t('Team','Party'),()=>showTeam().catch(alertError)),button(t('Menü','Menu'),showOptions));
   header.append(brand,tools);
   const area=el('div',null,'play-area');
-  const v={c:catalog,g:game,s:screen,slot,assets,t,act:apply,destination,catchSession,showOptions,showJournal,
+  const v={c:catalog,g:game,s:screen,slot,assets,t,act:apply,destination,catchSession,showOptions,showJournal,faceRight,
     showTeam:()=>showTeam().catch(alertError),showCatch:status=>showCatch(status).catch(alertError)};
   const view=['chat','question','canvas','egg','loot','reward','combat','world','town','dungeon'].includes(screen.kind)?gameFrame(area):null;
   if(view){v.frame=view.frame;cleanFrame=view.dispose;}

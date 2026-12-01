@@ -3,6 +3,7 @@ import {place} from './ipad-ui.mjs';
 import {startingWorldClouds,worldCloud,updateCloudLayer} from './scene-random.mjs';
 
 export async function worldCloudLayer(v,map,here){
+  const layer=place(map,el('div',null,'ipad-clouds'),0,0,1024,768);
   const state=v.g.sceneRandom,elapsedFrames=state?.cloudFrames || 0;
   const reader={seed:v.g.seed},clouds=[];
   const textures=await Promise.all(Array.from({length:7},(_,i)=>v.assets.artwork('cloud'+(i+1)+'.png','cloudset2')));
@@ -13,7 +14,7 @@ export async function worldCloudLayer(v,map,here){
     const x=512+80*(origin.x-here.x)+2*(cloud.x+cloud.vx*age)-w;
     const y=384+80*(origin.y-here.y)-2*(cloud.y+cloud.vy*age)-h;
     const img=el('img',null,'ipad-cloud');img.alt='';img.src=art.url;
-    place(map,img,x,y,w,h);img.style.opacity=cloud.alpha;
+    place(layer,img,x,y,w,h);img.style.opacity=cloud.alpha;
     if(cloud.flip)img.style.transform='scaleX(-1)';
     clouds.push({img,remaining:(1-age)*cloud.duration,dx:2*cloud.vx/cloud.duration,dy:-2*cloud.vy/cloud.duration,seconds:0});
   }

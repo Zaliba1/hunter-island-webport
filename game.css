@@ -14,7 +14,7 @@ dialog{color:var(--text);background:var(--panel);border:1px solid #688178;border
 @media(prefers-reduced-motion:no-preference){.play-area{animation:appear .14s ease-out}@keyframes appear{from{opacity:.84}to{opacity:1}}}
 .map-stage canvas{width:min(100%,96svh);height:auto;max-height:none;margin-inline:auto}
 .egg-reel{position:relative;max-width:32rem;margin:0 auto;width:100%;background:#102329 center/100% 100% no-repeat;border-radius:.6rem;overflow:hidden}.egg-strip{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;padding:1.6rem 1rem 1.1rem;background:#0a1519ab}.egg-strip img{display:block;width:100%;height:clamp(4rem,16vw,7.5rem);object-fit:contain;opacity:.65}.egg-strip img:nth-child(2){opacity:1;filter:drop-shadow(0 0 .4rem #ebce69)}.egg-marker{position:absolute;height:1.3rem;left:50%;top:.15rem;transform:translateX(-50%)}.reel-name{text-align:center}
-.hc-slot,.hc-field{position:relative}.battle-fx,.capture-fx{position:absolute!important;inset:0;pointer-events:none;z-index:5;width:100%!important;height:100%!important;object-fit:contain!important}.capture-fx{inset:12% 18%;width:64%!important;height:64%!important}.screen-wash,.plot-screen{position:fixed;inset:0;z-index:8;pointer-events:none}.plot-screen{display:grid;place-content:center;justify-items:center;gap:1rem;background:#102127;isolation:isolate;color:white;pointer-events:auto}.plot-screen p{max-width:42rem;padding:1.5rem;background:#0a1c24e0;white-space:pre-line}.tutorial-hint{padding:.75rem 1rem;border-left:3px solid var(--gold);background:#243637}
+.hc-slot,.hc-field{position:relative}.battle-fx{position:absolute!important;inset:0;pointer-events:none;z-index:5;width:100%!important;height:100%!important;object-fit:contain!important}.screen-wash,.plot-screen{position:fixed;inset:0;z-index:8;pointer-events:none}.plot-screen{display:grid;place-content:center;justify-items:center;gap:1rem;background:#102127;isolation:isolate;color:white;pointer-events:auto}.plot-screen p{max-width:42rem;padding:1.5rem;background:#0a1c24e0;white-space:pre-line}.tutorial-hint{padding:.75rem 1rem;border-left:3px solid var(--gold);background:#243637}
 .world-book canvas{display:block;width:100%;height:auto}.book-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.35rem}.book-monster{float:right;max-width:28%;height:7rem;object-fit:contain}.panel-page input[type=search]{border:1px solid var(--edge);background:var(--deep);color:var(--text);border-radius:.32rem;padding:.65rem;min-width:0}
 input.quantity{width:4.7rem;border:1px solid var(--edge);background:var(--deep);color:var(--text);border-radius:.32rem;padding:.55rem}
 .ipad-layout.play-area{display:flex;flex-direction:column;align-items:stretch;width:100%;padding:0;gap:0;background:#000}
@@ -49,8 +49,9 @@ input.quantity{width:4.7rem;border:1px solid var(--edge);background:var(--deep);
 .ipad-skill-name{font-size:20px;justify-content:flex-start;text-align:left}
 .ipad-queue-face{overflow:hidden}.ipad-fighter{isolation:isolate}
 .ipad-fighter .battle-fx{z-index:3}
-.ipad-waiting,.ipad-resolving .ipad-acting,.ipad-resolving .ipad-command{display:none!important}
+.ipad-waiting,.ipad-resolving .ipad-acting,.ipad-resolving .ipad-command,.ipad-resolving .ipad-battle-menu{display:none!important}
 .ipad-resolving .ipad-waiting{display:block!important}
+.ipad-capturing .ipad-battle-hud,.ipad-capturing .ipad-canvas{visibility:hidden}
 .ipad-damage{position:absolute;left:54%;top:24%;font:bold 42px Arial;color:red;-webkit-text-stroke:3px #210400;paint-order:stroke fill;z-index:4;white-space:nowrap}
 .ipad-layout .battle-controls .hc-field{display:none}
 .ipad-layout>.command-panel,.ipad-layout>.battle-controls,.ipad-layout>.tutorial-hint{margin:.5rem auto;padding:1rem;width:min(70rem,100%);background:var(--panel)}
@@ -59,4 +60,5 @@ input.quantity{width:4.7rem;border:1px solid var(--edge);background:var(--deep);
 .ipad-notice{display:grid;place-items:center;position:absolute;right:-25px;top:-16px;width:54px;height:54px;color:white;background:#e00000;border:4px solid white;border-radius:50%;font:700 23px Arial}
 .ipad-capture-odds{color:#3687a6}.ipad-price{color:#101010}.ipad-targets{display:flex;align-items:center;justify-content:center;align-content:center;flex-wrap:wrap;gap:14px;overflow:auto}
 .ipad-cloud{pointer-events:none}.ipad-map canvas[aria-label]{transform:scale(1.001667) translateY(-1px)}
+.map-hero{position:absolute;height:auto;max-width:none;pointer-events:none}.ipad-clouds{pointer-events:none}
 .ipad-letters{position:absolute;inset:0;pointer-events:none}

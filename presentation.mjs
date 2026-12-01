@@ -2,6 +2,7 @@ import { el,picture } from './ui.mjs';
 import { localText } from './content.mjs';
 import {nextWord} from './random.mjs';
 import {updateBattleHealth} from './ipad-battle.mjs';
+import {throwCaptureCard} from './capture-effect.mjs';
 
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -78,6 +79,15 @@ async function particle(host,filename,v,random){
 export async function playBattleEffects(area,v,previous,next,command,sound){
   const field=area?.querySelector('.ipad-battle') || area?.querySelector('.hc-field');
   if(!field || !next || !previous)return;
+  field.classList.add('ipad-resolving');
+  const hostFor=id=>[...field.querySelectorAll('[data-combatant]')].find(card=>card.dataset.combatant===id);
+  if(command.kind==='capture'){
+    field.classList.add('ipad-capturing');
+    const member=next.state.combatants.find(m=>m.id===command.targetId);
+    const target=hostFor(command.targetId);
+    if(member && target)await throwCaptureCard(v,field,target,command.card,!!member.captured,sound,reduced());
+    return;
+  }
   const oldSequence=previous.state.eventSequence ?? previous.state.events.length;
   const events=next.state.events.filter(e=>e.sequence>=oldSequence);
   const actor=previous.state.combatants.find(m=>m.id===previous.state.actorId);
@@ -85,7 +95,7 @@ export async function playBattleEffects(area,v,previous,next,command,sound){
   const move=v.c.combat.monsters.get(actor?.monsterId)?.skills.find(skill=>skill.slot===(performed?.skillSlot ?? command.slot));
   const ability=v.c.combat.catalog.abilities[performed?.abilityType ?? move?.type];
   if(command.kind==='summon')sound('energypower.m4a');
-  if(!ability&&!['capture','summon'].includes(command.kind))return;
+  if(!ability&&command.kind!=='summon')return;
   if(!catalogCache.has(v.c))catalogCache.set(v.c,Promise.all(['Animations','MeleeAttacks'].map(s=>v.c.archive.readPlist(s+'.plist'))));
   const [animations,attacks]=await catalogCache.get(v.c);
   const args=move?.arguments ?? {},level=Number(args.effectLevel ?? ability?.effectLevel ?? 1);
@@ -95,10 +105,8 @@ export async function playBattleEffects(area,v,previous,next,command,sound){
   const sfx=animationLevel(args.soundTable || ability?.soundTable,level) || melee?.soundFile;
   if(sfx)sound(sfx);
   if(reduced())return;
-  const hostFor=id=>[...field.querySelectorAll('[data-combatant]')].find(card=>card.dataset.combatant===id);
   const jobs=[];
   const visualSeed={seed:v.g.seed},random=()=>nextWord(visualSeed)/4294967296;
-  field.classList.add('ipad-resolving');
   updateBattleHealth(field,next.state.combatants);
   function drawEffect(host,builder){
     if(!host || !builder)return;
@@ -128,10 +136,6 @@ export async function playBattleEffects(area,v,previous,next,command,sound){
     for(const b of builders)drawEffect(host,b);
     if(!builders.length&&melee?.effectData?.animationName)drawEffect(host,{class:'AnimationEffectBuilder',...melee.effectData});
     if(!builders.length&&!melee)jobs.push(host.animate([{filter:'brightness(1)'},{filter:'brightness(1.7)'},{filter:'brightness(1)'}],{duration:225}).finished);
-    if(command.kind==='capture')jobs.push((async()=>{
-      const symbol=await picture(v.assets,['Card.png','CardSilver.png','CardGold.png'][command.card-1],'','capture-fx','InventoryItemFrames');
-      if(symbol){host.append(symbol);await symbol.animate([{transform:'translate(-120%,40%) rotate(-24deg)'},{transform:'translate(0,0)'}],{duration:360}).finished;symbol.remove();}
-    })());
   }
   await Promise.allSettled(jobs);
 }
