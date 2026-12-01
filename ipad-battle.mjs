@@ -40,7 +40,7 @@ async function pickTargets(v,stage,list,plan,state,command){
   stage.classList.add('ipad-picking');
   const layer=place(stage,el('div',null,'ipad-target-picker'),0,0,1024,768);
   const close=()=>{layer.remove();stage.classList.remove('ipad-picking');};
-  caption(layer,v.c.strings.TapTargetKey,145,440,734,63,'ipad-outlined');
+  caption(layer,v.c.strings.TapTargetKey,100,446,824,63,'ipad-target-hint ipad-outlined');
   const cancel=spriteButton(layer,v.c.strings.CancelButtonKey || v.t('Abbrechen','Cancel'),close,920,440,99,61);
   await sprite(v,cancel,'exitbuttonlight.png',49,33,99,45);
   const selected=new Set();
@@ -59,6 +59,26 @@ async function pickTargets(v,stage,list,plan,state,command){
     },host.offsetLeft,host.offsetTop,host.offsetWidth,host.offsetHeight);
     hit.classList.add('ipad-target-hit');hit.setAttribute('aria-pressed','false');
   }
+}
+
+async function unavailableSkill(v,stage,plan){
+  let key='CannotUseAbility';
+  if(plan?.reserveElement)key='NoMonstersToBringToFront';
+  else if(plan?.reserveSacrifice)key='NoReplacementMembers';
+  else if(plan?.scramble)key='NoMonstersToScramble';
+  else if(plan?.rotation)key=['enemy','enemies'].includes(plan.target)?'NoRoomToAddMonsterToEnemy':'NoRoomToAddMonsterToFriendly';
+  else if(plan?.summon?.copy)key='NoRoomToAddMonster';
+  const overlay=shade(stage),strings=v.c.strings,message=strings[key+'MessageKey'];
+  const measure=caption(overlay,message,0,0,672,1,'ipad-question');
+  Object.assign(measure.style,{display:'block',visibility:'hidden',textAlign:'center',lineHeight:'32px'});
+  const range=document.createRange();range.selectNodeContents(measure);
+  const rects=[...range.getClientRects()],scale=stage.getBoundingClientRect().width/1024;
+  const width=Math.max(310,Math.min(860,Math.ceil(Math.max(0,...rects.map(r=>r.width))/scale)+180));
+  const textHeight=Math.max(1,rects.length)*32,height=textHeight+240;
+  measure.remove();
+  const body=await panel(v,overlay,(1024-width)/2,(768-height)/2,width,height,{title:strings[key+'TitleKey']});
+  caption(body,message,(width-672)/2,72,672,textHeight,'ipad-question');
+  await gameButton(v,body,strings.OkButtonKey || 'OK',()=>overlay.remove(),(width-76)/2,height-134,76,67);
 }
 
 function showHealth(meter,hp,max) {
@@ -144,7 +164,7 @@ export async function battleScene(v,frame) {
   const actor=options.length ? state.actorId : null;
   const stage=await battleBackdrop(v,frame,battle,actor);
   const enemies=livingOnField(state).filter(m=>m.side==='enemy');
-  const cx=i=>586+(i-(enemies.length-1)/2)*208;
+  const cx=i=>586+(i-(enemies.length-1)/2)*768/enemies.length;
   const command=a=>v.act({kind:'combatAction',action:a});
   for(const [i,m] of enemies.entries()){
     const def=v.c.combat.monsters.get(m.monsterId),x=cx(i);
@@ -190,11 +210,15 @@ export async function battleScene(v,frame) {
     const plan=v.c.combat.skillPlans.get(fighter.monsterId).find(p=>p.slot===slot);
     const btn=spriteButton(stage,def.name,async()=>{
       if(!first){
-        const key=plan?.reserveElement?'NoMonstersToBringToFront':plan?.reserveSacrifice?'NoReplacementMembers':'CannotUseAbility';
-        const overlay=shade(stage,.68),strings=v.c.strings;
-        const body=await panel(v,overlay,189,248,646,272,{title:strings[key+'TitleKey']});
-        caption(body,strings[key+'MessageKey'],30,45,586,90,'ipad-question');
-        await gameButton(v,body,strings.OkButtonKey || 'OK',()=>overlay.remove(),285,136,76,67);
+        // The original checks the replacement line-up after selecting a single field target.
+        if(plan?.rotation && ['friend','enemy'].includes(plan.target)){
+          const targets=livingOnField(state).filter(m=>m.side===(plan.target==='friend'?fighter.side:'enemy'));
+          if(targets.length>1){
+            await pickTargets(v,stage,targets.map(m=>({targetIds:[m.id]})),plan,state,()=>unavailableSkill(v,stage,plan));
+            return;
+          }
+        }
+        await unavailableSkill(v,stage,plan);
         return;
       }
       if(list.length===1){command(first);return;}
