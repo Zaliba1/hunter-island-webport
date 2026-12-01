@@ -361,6 +361,7 @@ export async function advance(c,g,present=() => {}) {
       case 'monster': {
         const {type,arguments:args} = effect.creationData;
         const member = addMember(g,c,type,Number(args?.jobArguments?.level || 1),Number(args?.tier ?? 0));
+        updateFormation(g,c,[member.id,...g.team]);
         record(c,g,{kind:'monster',id:member.monsterId,level:member.level});
         await Scripts.resolveEffect(c.scripts,g.story,{applied:true}); continue;
       }

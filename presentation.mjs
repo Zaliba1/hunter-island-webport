@@ -10,6 +10,51 @@ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const catalogCache=new WeakMap(),frameCache=new WeakMap();
 const attached=node=>()=>node.isConnected;
+const battleClocks=new WeakMap();
+
+export function continueBattleView(field,previous,entering){
+  if(!field)return;
+  const phase=battleClocks.get(previous) ?? {elapsed:0};
+  battleClocks.set(field,phase);
+  const enemies=[...field.querySelectorAll('.ipad-enemy')].map(host=>[host.firstElementChild,host.dataset.idle]);
+  const media=matchMedia('(prefers-reduced-motion: reduce)');
+  let last=performance.now();
+  function idle(now){
+    if(!field.isConnected)return;
+    const dt=now-last;last=now;
+    if(!media.matches){
+      if(dt>=0)phase.elapsed+=dt;
+      const step=(1-Math.cos(phase.elapsed*Math.PI/2000))/2;
+      for(const [sprite,mode] of enemies){
+        if(mode==='bob')sprite.style.translate='0 '+(24*step)+'px';
+        else sprite.style.transform='scale('+(1+.05*step)+')';
+      }
+    }else for(const [sprite] of enemies){sprite.style.translate='';sprite.style.transform='';}
+    requestAnimationFrame(idle);
+  }
+  idle(last);
+  const active=field.querySelector('.ipad-acting.ipad-fighter');
+  if(entering && active && !media.matches)void motionFrames(.5,p=>{active.style.opacity=String(p);},attached(active));
+}
+
+// Keep the finishing effect at its outgoing battlefield coordinates as the next command panel opens.
+export function carryBattleEffects(previous,field){
+  if(!previous||!field)return;
+  const hosts=new Map();
+  for(const node of previous.querySelectorAll('.battle-fx,.ipad-damage,.ipad-turn-note')){
+    const host=node.parentElement;
+    if(!hosts.has(host)){
+      const layer=el('div');
+      Object.assign(layer.style,{position:'absolute',pointerEvents:'none',zIndex:'5',
+        left:(host===previous?0:host.offsetLeft)+'px',top:(host===previous?0:host.offsetTop)+'px',
+        width:host.clientWidth+'px',height:host.clientHeight+'px'});
+      field.append(layer);hosts.set(host,layer);
+      const observer=new MutationObserver(()=>{if(!layer.childElementCount){observer.disconnect();layer.remove();}});
+      observer.observe(layer,{childList:true});
+    }
+    hosts.get(host).append(node);
+  }
+}
 
 function framesFor(assets,descriptor){
   let cache=frameCache.get(assets);
@@ -155,13 +200,15 @@ export async function playBattleEffects(area,v,previous,next,command,sound){
   if(plan.sound)sound(plan.sound);
   if(reduced()){if(plan.meleeSound && !plan.sound)sound(plan.meleeSound);return;}
   // From touch release to the waiting formation in the tutorial iPad replay.
-  await Promise.all([pause(150),...plan.tracks.filter(t=>t.descriptor).map(t=>framesFor(v.assets,t.descriptor))]);
+  await Promise.all([pause(100),...plan.tracks.filter(t=>t.descriptor).map(t=>framesFor(v.assets,t.descriptor))]);
   if(!field.isConnected)return;
   field.classList.add('ipad-resolving');
   const visualSeed={seed:v.g.seed},random=()=>nextWord(visualSeed)/4294967296;
   const actorHost=hostFor(plan.actor.id);
   const jobs=[attackPose(actorHost,plan.actor.side==='player')];
   async function after(delay,draw){if(delay>0)await pause(delay*1000);if(field.isConnected)await draw();}
+  const queueRow=[...field.querySelectorAll('[data-queue-id]')].find(row=>row.dataset.queueId===plan.actor.id);
+  if(queueRow)jobs.push(after(.54,()=>motionFrames(.34,p=>{queueRow.style.translate=(-128*p)+'px 0';},attached(queueRow))));
   for(const {host:id,delay,builder:b,descriptor,textKey} of plan.tracks){
     const host=id==null?field:hostFor(id);
     if(!host)continue;
@@ -174,19 +221,40 @@ export async function playBattleEffects(area,v,previous,next,command,sound){
     }));
   }
   if(plan.meleeSound && !plan.sound)jobs.push(after(plan.targets[0]?.delay??0,()=>sound(plan.meleeSound)));
-  for(const {id,after:member,delta,delay,defeated} of plan.targets){
-    jobs.push(after(delay,async()=>{
+  for(const {id,after:member,displays,delay,defeated} of plan.targets){
+    jobs.push(after(delay+.04,async()=>{
       updateBattleHealth(field,[member]);
       const host=hostFor(id);
       if(!host)return;
       const result=[];
-      if(delta)result.push(floatingText(host,(delta>0?'+ ':'− ')+Math.abs(delta),delta>0?'ipad-heal':''));
-      if(delta>0)result.push(particle(host,'HealParticles.plist',v,random));
+      for(const value of displays)result.push(floatingText(host,(value>0?'+ ':'− ')+Math.abs(value),value>0?'ipad-heal':''));
+      if(displays.some(n=>n>0))result.push(particle(host,'HealParticles.plist',v,random));
       if(defeated)result.push(defeat(host));
       await Promise.all(result);
     }));
   }
-  await Promise.all(jobs);
+  const complete=Promise.all(jobs);
+  const nextActor=next.state.combatants.find(m=>m.id===next.state.actorId);
+  const began=performance.now();
+  const feedbackAfter=Math.max(.65,...plan.tracks.filter(t=>t.descriptor).map(t=>
+    t.delay+.5*t.descriptor.numFrames/(t.descriptor.fps || 24)));
+  const clock=battleClocks.get(field);
+  function unavailable(e){
+    if(clock?.turnNotice || performance.now()-began<feedbackAfter*1000 || !field.isConnected || document.querySelector('dialog[open]'))return;
+    const r=field.getBoundingClientRect();
+    if(e.clientX<r.left || e.clientX>=r.right || e.clientY<r.top || e.clientY>=r.bottom)return;
+    document.removeEventListener('pointerdown',unavailable,true);
+    if(clock)clock.turnNotice=true;
+    const note=el('div',v.c.strings.NotYourTurnKey,'ipad-turn-note');field.append(note);
+    void motionFrames(1.15,p=>{note.style.opacity=String(Math.min(1,(1-p)*4));},attached(note)).then(()=>note.remove());
+  }
+  if(plan.actor.side==='player' && nextActor?.side==='enemy')document.addEventListener('pointerdown',unavailable,true);
+  try{
+    if(plan.actor.side==='enemy' && next.state.phase==='awaiting-command' && nextActor?.side==='player'){
+      const lastStart=Math.max(0,...plan.tracks.map(t=>t.delay),...plan.targets.map(t=>t.delay));
+      await Promise.race([complete,pause(1000*Math.max(1.75,lastStart+.15))]);
+    }else await complete;
+  }finally{document.removeEventListener('pointerdown',unavailable,true);}
 }
 
 export async function sceneFade(frame,entering,seconds){

@@ -13,7 +13,7 @@ import {gameFrame,landscape} from './ipad-ui.mjs';
 import {battleScene} from './ipad-battle.mjs';
 import { buildingScreen,placeScreen } from './places.mjs';
 import { animateMapMove } from './world-view.mjs';
-import { playBattleEffects,playStoryEffects,sceneFade } from './presentation.mjs';
+import { playBattleEffects,playStoryEffects,sceneFade,continueBattleView,carryBattleEffects } from './presentation.mjs';
 import { showBestiary,showMap } from './field-guide.mjs';
 import { languages,translate } from './language.mjs';
 import {advanceMapFrame,createCloudLayer,createSlotSeeds,enterMapScene,startTitleStream,updateCloudLayer} from './scene-random.mjs';
@@ -168,7 +168,7 @@ async function apply(action) {
     const battleEntry=!before.fight && !!game.fight;
     const changedPlace=!stagedPlace && before.place.mode!==game.place.mode && ['world','dungeon','town'].includes(screen.kind);
     if(battleEntry || changedPlace)await sceneFade(root.querySelector('.ipad-frame'),false,.25);
-    hidePanel();await showGame(faceRight);
+    hidePanel();await showGame(faceRight,action.kind==='combatAction' && screen.kind==='combat');
     if(battleEntry || changedPlace || (stagedPlace && !['world','town','dungeon'].includes(screen.kind)))await sceneFade(root.querySelector('.ipad-frame'),true,.25);
     return true;
   } catch(error) {
@@ -407,7 +407,8 @@ function resumeEnemy(token) {
   enemyTimer=setTimeout(()=>{if(epoch===token&&!dialog.open&&!busy)apply({kind:'combatAction',action:{kind:'enemy'}});},600);
 }
 dialog.addEventListener('close',()=>resumeEnemy(epoch));
-async function showGame(faceRight=false) {
+async function showGame(faceRight=false,continuingBattle=false) {
+  const previous=continuingBattle?root.querySelector('.ipad-battle'):null;
   endView();
   const token=epoch;root.dataset.phase='playing';
   trackSceneFrames();
@@ -449,7 +450,10 @@ async function showGame(faceRight=false) {
     }
     if(hints.length && screen.kind!=='combat')area.append(el('p',hints.join(' '),'tutorial-hint'));
   }
+  const battlefield=view?.frame.querySelector('.ipad-battle');
+  carryBattleEffects(previous,battlefield);
   root.dataset.screen=screen.kind;root.replaceChildren(...(view?[area,header]:[header,area]));
+  continueBattleView(battlefield,previous,!!previous && !previous.querySelector('.ipad-fighter.ipad-acting'));
   if(view){view.resize();view.frame.dispatchEvent(new Event('gamepresented'));window.scrollTo(0,0);}
   if(screen.kind==='combat')resumeEnemy(token);
   soundtrack(songForScreen()).catch(()=>{});

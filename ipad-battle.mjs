@@ -35,6 +35,32 @@ async function captureMenu(v,stage,cards,command){
   }
 }
 
+async function pickTargets(v,stage,list,plan,state,command){
+  if(stage.classList.contains('ipad-picking'))return;
+  stage.classList.add('ipad-picking');
+  const layer=place(stage,el('div',null,'ipad-target-picker'),0,0,1024,768);
+  const close=()=>{layer.remove();stage.classList.remove('ipad-picking');};
+  caption(layer,v.c.strings.TapTargetKey,145,440,734,63,'ipad-outlined');
+  const cancel=spriteButton(layer,v.c.strings.CancelButtonKey || v.t('Abbrechen','Cancel'),close,920,440,99,61);
+  await sprite(v,cancel,'exitbuttonlight.png',49,33,99,45);
+  const selected=new Set();
+  for(const id of new Set(list.flatMap(o=>o.targetIds))){
+    const host=[...stage.querySelectorAll('.ipad-fighter')].find(n=>n.dataset.waitingFor===id) ??
+      [...stage.querySelectorAll('[data-combatant]')].find(n=>n.dataset.combatant===id);
+    if(!host)continue;
+    const m=state.combatants.find(row=>row.id===id);
+    const hit=spriteButton(layer,v.c.combat.monsters.get(m.monsterId).name,()=>{
+      if(selected.has(id)){selected.delete(id);hit.setAttribute('aria-pressed','false');return;}
+      const candidates=list.filter(o=>o.targetIds.includes(id) && [...selected].every(t=>o.targetIds.includes(t)));
+      if(!candidates.length)return;
+      selected.add(id);hit.setAttribute('aria-pressed','true');
+      const chosen=candidates.find(o=>o.targetIds.length===selected.size || plan.targetCount==='matching');
+      if(chosen){close();command(chosen);}
+    },host.offsetLeft,host.offsetTop,host.offsetWidth,host.offsetHeight);
+    hit.classList.add('ipad-target-hit');hit.setAttribute('aria-pressed','false');
+  }
+}
+
 function showHealth(meter,hp,max) {
   const value=Math.max(0,Math.min(max,hp ?? max));
   meter.setAttribute('aria-valuenow',value);
@@ -77,10 +103,14 @@ async function unit(v,host,m,x,y,width=192,active=false) {
   const def=v.c.combat.monsters.get(m.monsterId);
   const cell=place(host,el('div',null,'ipad-fighter'),x-width/2,y-148,width,192);
   cell.dataset.combatant=m.id;
-  await sprite(v,cell,m.monsterId+'.png',width/2,75,undefined,150);
+  const file=m.monsterId+'.png',art=await v.assets.artwork(file);
+  if(art){
+    const scale=Math.min(1,(active?250:184)/art.width,(active?244:222)/art.height);
+    await sprite(v,cell,file,width/2,active?77:82,art.width*scale,art.height*scale);
+  }
   const rank=m.rank || 'EDCBAS'[m.tier] || '';
-  await sprite(v,cell,'tier'+'EDCBAS'.indexOf(rank)+'.png',18,126,37,42,'General');
-  await sprite(v,cell,'Element'+def.element+'.png',width-19,134,40,40,'General');
+  await sprite(v,cell,'tier'+'EDCBAS'.indexOf(rank)+'.png',17,active?126:130,37,42,'General');
+  await sprite(v,cell,'Element'+def.element+'.png',width-19,active?134:140,40,40,'General');
   caption(cell,def.name,0,142,width,32,'ipad-unit-name');
   await hpBar(v,cell,m,0,171,width,active?26:21,true);
   return cell;
@@ -90,11 +120,11 @@ export async function battleBackdrop(v,frame,battle,activeId) {
   const stage=place(frame,el('div',null,'ipad-battle'),0,0,1024,768);
   const bg=battle?.encounter.background || v.c.world.points.get(v.g.place.poi)?.background;
   if(bg)await landscape(v,stage,bg,true);
-  await sprite(v,stage,'combatBottomBarLeft.png',50,662,100,196);
-  await sprite(v,stage,'combatBottomBarCenter.png',434,662,668,196);
-  await sprite(v,stage,'combatBottomBarRight.png',892,662,248,196);
+  await sprite(v,stage,'combatBottomBarLeft.png',50,661.5,100,193);
+  await sprite(v,stage,'combatBottomBarCenter.png',434,661.5,668,193);
+  await sprite(v,stage,'combatBottomBarRight.png',892,661.5,248,193);
   const hero=v.c.combat.heroes?.[v.g.story.heroType || 'male_01'];
-  await sprite(v,stage,hero?.heroChatPortrait || (v.g.story.heroType || 'male_01')+'.png',937,641,155,268);
+  await sprite(v,stage,hero?.heroChatPortrait || (v.g.story.heroType || 'male_01')+'.png',937,638,155,268);
   const party=battle ? livingOnField(battle.state).filter(m=>m.side==='player') :
     v.g.team.slice(0,3).map(id=>v.g.roster.find(m=>m.id===id)).filter(Boolean);
   for(const [i,m] of party.entries()){
@@ -121,7 +151,8 @@ export async function battleScene(v,frame) {
     const fighter=place(stage,el('div',null,'ipad-fighter'),x-90,185,180,158);
     fighter.classList.add('ipad-enemy');
     fighter.dataset.combatant=m.id;
-    await sprite(v,fighter,m.monsterId+'.png',90,79,undefined,150);
+    fighter.dataset.idle=def.category==='Summon'?'scale':'bob';
+    await sprite(v,fighter,m.monsterId+'.png',91,73,undefined,150);
     caption(stage,def.name,x-94,17,188,47,'ipad-enemy-name ipad-battle-hud');
     const health=await hpBar(v,stage,m,x-44,57,90,19);
     health.classList.add('ipad-battle-hud');
@@ -140,7 +171,8 @@ export async function battleScene(v,frame) {
   for(const entry of state.queue.entries.slice(0,6)){
     const m=state.combatants.find(row=>row.id===entry.id);
     if(!m)continue;
-    const line=place(stage,el('div',null,entry.id===actor?'ipad-acting':''),0,0,126,550);
+    const line=place(stage,el('div',null,m.side==='enemy'?'ipad-enemy-queue':'ipad-player-queue'),0,0,126,550);
+    line.dataset.queueId=m.id;
     line.classList.add('ipad-battle-hud');
     line.style.pointerEvents='none';
     const y=25+step++*82,portrait=place(line,el('div',null,'ipad-queue-face'),24,y,50,59);
@@ -150,32 +182,34 @@ export async function battleScene(v,frame) {
   }
   for(const layer of v.g.story.view.canvases)await canvasNodes(v,stage,layer.file);
   const moves=options.filter(a=>a.kind==='skill');
-  const slots=[...new Set(moves.map(a=>a.slot))];
   const fighter=state.combatants.find(m=>m.id===actor);
-  for(const [i,slot] of slots.entries()){
-    const list=moves.filter(a=>a.slot===slot),first=list[0],x=254+i*151;
-    const btn=spriteButton(stage,first.name,async()=>{
-      if(list.length===1){command(first);return;}
-      const overlay=await battleMenu(v,stage,first.name);
-      const grid=place(overlay,el('div',null,'ipad-targets'),110,130,804,564);
-      for(const opt of list){
-        const label=opt.targetIds.map(id=>{
-          const target=state.combatants.find(row=>row.id===id);
-          return target ? v.c.combat.monsters.get(target.monsterId).name : id;
-        }).join(' + ');
-        const row=document.createElement('button');row.type='button';row.textContent=label;
-        row.onclick=()=>command(opt);grid.append(row);
+  const skills=fighter?v.c.combat.monsters.get(fighter.monsterId).skills.filter(s=>/^usable\d+$/.test(s.slot)):[];
+  for(const def of skills){
+    const slot=def.slot,i=Number(slot.slice(6))-1,x=254+i*151.5;
+    const list=moves.filter(a=>a.slot===slot),first=list[0];
+    const plan=v.c.combat.skillPlans.get(fighter.monsterId).find(p=>p.slot===slot);
+    const btn=spriteButton(stage,def.name,async()=>{
+      if(!first){
+        const key=plan?.reserveElement?'NoMonstersToBringToFront':plan?.reserveSacrifice?'NoReplacementMembers':'CannotUseAbility';
+        const overlay=shade(stage,.68),strings=v.c.strings;
+        const body=await panel(v,overlay,189,248,646,272,{title:strings[key+'TitleKey']});
+        caption(body,strings[key+'MessageKey'],30,45,586,90,'ipad-question');
+        await gameButton(v,body,strings.OkButtonKey || 'OK',()=>overlay.remove(),285,136,76,67);
+        return;
       }
+      if(list.length===1){command(first);return;}
+      await pickTargets(v,stage,list,plan,state,command);
     },x,578,125,147);
     btn.classList.add('ipad-command');
     if(i===0)btn.title=v.t('Fähigkeit einsetzen','Use ability');
-    const def=v.c.combat.monsters.get(fighter.monsterId).skills.find(s=>s.slot===slot);
-    const gesture=Number(String(def?.activation || '').match(/\d+/)?.[0]);
-    const type=def?.type?.startsWith('Offensive.Attack')?'Attack':def?.type?.startsWith('Offensive.')?'Magic':'';
-    const icon=['button','upToDown','leftToRight','downToUp','rightToLeft'][gesture] || 'button';
-    await sprite(v,btn,icon+type+'.png',60,36,120,70);
-    caption(btn,first.name,0,91,129,28,'ipad-skill-name');
-    caption(btn,'TU:'+first.cost,0,123,128,27,'ipad-skill-name');
+    const ability=v.c.combat.catalog.abilities[def.type],picker=ability?.targetPicker;
+    const type=ability?.buttonType ?? plan?.kind ?? plan?.poison?.stat ?? '';
+    const icon=picker?.enemyTargets===1 && !picker.randomAll?['leftToRight','rightToLeft','upToDown','downToUp'][i]:'button';
+    const file=icon+type+'.png',art=await v.assets.artwork(file);
+    if(art)await sprite(v,btn,file,art.width/2,2+art.height/2);
+    caption(btn,def.name,0,91,129,28,'ipad-skill-name');
+    const cost=first?.cost ?? plan?.activation;
+    if(cost!=null)caption(btn,'TU:'+cost,0,123,128,27,'ipad-skill-name');
     await sprite(v,btn,'info.png',86,137,40,40,'General');
   }
   if(actor){

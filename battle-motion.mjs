@@ -20,6 +20,8 @@ export function battleMotion(c,previous,next,command,animations,attacks){
   const melee=attacks[events.find(e=>e.attackType)?.attackType ?? args.commonComponentArguments?.attackType];
   const ids=new Set(command.targetIds ?? []);
   for(const e of events)if(e.targetId)ids.add(e.targetId);
+  const sacrificed=events.some(e=>e.kind==='sacrificeCheck' && e.killed);
+  if(sacrificed)ids.add(actor.id);
   const tracks=[];
   function track(id,group,extra=[]){
     const effects=[...(group?.effectBuilders ?? []),...extra];
@@ -39,7 +41,10 @@ export function battleMotion(c,previous,next,command,animations,attacks){
     if(!friendly && delta<0 && melee?.effectData?.animationName && !group?.effectBuilders?.length)
       extra.push({class:'AnimationEffectBuilder',...melee.effectData});
     track(id,group,extra);
-    targets.push({id,after,delta,delay:Number(group?.startDelay ?? 0),defeated:before.hp>0 && after.hp===0 && !after.captured});
+    const displays=events.filter(e=>e.targetId===id && (e.kind==='attack' || e.kind==='heal'))
+      .map(e=>e.kind==='heal'?e.amount:-e.damage).filter(Number.isFinite);
+    if(!displays.length && delta && !(sacrificed && id===actor.id))displays.push(delta);
+    targets.push({id,after,delta,displays,delay:Number(group?.startDelay ?? 0),defeated:before.hp>0 && after.hp===0 && !after.captured});
   }
   return {actor,targets,tracks,category,sound:atCategory(args.soundTable ?? ability.soundTable,category),meleeSound:melee?.soundFile};
 }
