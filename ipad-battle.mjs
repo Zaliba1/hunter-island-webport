@@ -5,6 +5,7 @@ import {canvasNodes,caption,gameButton,landscape,panel,place,shade,skin,sprite,s
 
 async function battleMenu(v,stage,title){
   const overlay=shade(stage);
+  overlay.classList.add('ipad-battle-menu');
   const head=place(overlay,el('div'),20,-9,1020,98);
   await skin(v,head,'SideFixedPopupBlack');
   caption(head,title,40,9,904,88);
@@ -29,7 +30,7 @@ async function captureMenu(v,stage,cards,command){
   for(const [i,currency] of ['gold','silver'].entries()){
     const balance=place(overlay,el('div',null,'ipad-price'),96,614+i*60,160,62);
     await skin(v,balance,i?'SilverCoinButton':'GoldCoinButton');
-    caption(balance,String(v.g.wallet[currency]),24,0,110,62);
+    caption(balance,String(v.g.fight.battle.wallet[currency]),24,0,110,62);
     await sprite(v,balance,i?'pileSilver.png':'pileGold.png',-14,32,80,54,'InventoryItemFrames');
   }
 }
@@ -69,6 +70,7 @@ async function hpBar(v,host,m,x,y,w,h,numbers=false) {
   }
   if(numbers)caption(meter,'',0,-4,w,h+7,'ipad-outlined ipad-hp-value');
   showHealth(meter,m.maxHP ? fieldHP(m) : m.hp,m.maxHP ?? v.c.combat.maxHp(m.monsterId,m.level));
+  return meter;
 }
 
 async function unit(v,host,m,x,y,width=192,active=false) {
@@ -119,9 +121,11 @@ export async function battleScene(v,frame) {
     const fighter=place(stage,el('div',null,'ipad-fighter'),x-90,185,180,158);
     fighter.dataset.combatant=m.id;
     await sprite(v,fighter,m.monsterId+'.png',90,79,undefined,150);
-    caption(stage,def.name,x-94,17,188,47,'ipad-enemy-name');
-    await hpBar(v,stage,m,x-44,57,90,19);
-    await sprite(v,stage,'Element'+def.element+'.png',x+80,67,40,40,'General');
+    caption(stage,def.name,x-94,17,188,47,'ipad-enemy-name ipad-battle-hud');
+    const health=await hpBar(v,stage,m,x-44,57,90,19);
+    health.classList.add('ipad-battle-hud');
+    const element=await sprite(v,stage,'Element'+def.element+'.png',x+80,67,40,40,'General');
+    element?.classList.add('ipad-battle-hud');
     const captures=options.filter(a=>a.kind==='capture' && a.targetId===m.id);
     if(captures.length){
       const card=spriteButton(stage,v.t('Fangkarten','Capture cards')+' · '+def.name,
@@ -136,6 +140,7 @@ export async function battleScene(v,frame) {
     const m=state.combatants.find(row=>row.id===entry.id);
     if(!m)continue;
     const line=place(stage,el('div',null,entry.id===actor?'ipad-acting':''),0,0,126,550);
+    line.classList.add('ipad-battle-hud');
     line.style.pointerEvents='none';
     const y=25+step++*82,portrait=place(line,el('div',null,'ipad-queue-face'),24,y,50,59);
     await sprite(v,portrait,m.monsterId+'.png',25,58,undefined,96);

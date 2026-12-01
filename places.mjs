@@ -46,7 +46,8 @@ export async function placeScreen(v,area) {
   const {c,g,t,act,s,assets}=v, id=g.place.poi, here=c.world.points.get(id);
   const map=el('div',null,'map-stage'),canvas=el('canvas'),box=section(),title=el('div',null,'panel-title'),controls=el('div',null,'grid');
   canvas.tabIndex=0;
-  const opts={artwork:assets.artwork,gender:g.story.heroType};
+  const hero=c.heroes[g.story.heroType] || (['girl','female'].includes(g.story.heroType)?c.heroes.female_01:c.heroes.male_01);
+  const opts={artwork:assets.artwork,hero,faceRight:v.faceRight};
   map.append(canvas);
   if(v.frame){
     place(v.frame,map,0,0,1024,768);map.classList.add('ipad-map');
