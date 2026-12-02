@@ -11,10 +11,19 @@ export function place(parent,node,x,y,width,height) {
 
 export function gameFrame(area) {
   const shell=el('div',null,'ipad-viewport'),frame=el('div',null,'ipad-frame');
-  shell.append(frame);area.prepend(shell);area.classList.add('ipad-layout');
-  function resize(){frame.style.transform='scale('+shell.getBoundingClientRect().width/1024+')';}
+  const display=el('div',null,'ipad-display');
+  shell.append(frame);display.append(shell);area.prepend(display);area.classList.add('ipad-layout');
+  function resize(){
+    const bounds=shell.getBoundingClientRect(),outer=display.getBoundingClientRect();
+    frame.style.transform='scale('+bounds.width/1024+')';
+    const padding=getComputedStyle(display);
+    // The corner shortcut fits only in a black bar. Game touch targets keep their full area.
+    const right=outer.right-parseFloat(padding.paddingRight)-bounds.right;
+    const top=bounds.top-outer.top-parseFloat(padding.paddingTop);
+    display.classList.toggle('has-exit-space',right>=52 || top>=52);
+  }
   resize();
-  const observer=new ResizeObserver(resize);observer.observe(shell);
+  const observer=new ResizeObserver(resize);observer.observe(shell);observer.observe(display);
   return {frame,resize,dispose:()=>observer.disconnect()};
 }
 

@@ -72,3 +72,48 @@ input.quantity{width:4.7rem;border:1px solid var(--edge);background:var(--deep);
 .ipad-cloud{pointer-events:none}.ipad-map canvas[aria-label]{transform:scale(1.001667) translateY(-1px)}
 .map-hero{position:absolute;height:auto;max-width:none;pointer-events:none}.ipad-clouds{pointer-events:none}
 .ipad-letters{position:absolute;inset:0;pointer-events:none}
+
+.title-tools {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.landing .title-tools .lang { position: static; }
+.landing { padding-top: max(5rem, calc(env(safe-area-inset-top) + 4.5rem)); }
+.ipad-display { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+#leave-fullscreen { display: none; }
+
+html.game-fullscreen { background: black; overflow-y: auto; scrollbar-width: none; }
+html.game-fullscreen::-webkit-scrollbar { display: none; }
+.game-fullscreen #game:has(> .ipad-layout) { display: flex; flex-direction: column; }
+.game-fullscreen .ipad-layout.play-area { display: contents; }
+.game-fullscreen .ipad-layout > :not(.ipad-display) { order: 2; }
+.game-fullscreen #game:has(> .ipad-layout) > .topbar { order: 1; }
+.game-fullscreen .ipad-display {
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  place-items: center;
+  container-type: size;
+  background: black;
+}
+.game-fullscreen .ipad-viewport { width: min(100cqw, calc(100cqh * 4 / 3)); }
+.game-fullscreen body:has(.ipad-display.has-exit-space) #leave-fullscreen {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 6px);
+  right: calc(env(safe-area-inset-right) + 6px);
+  z-index: 6;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font: 1.6rem/1 Arial, sans-serif;
+}
+.game-fullscreen .topbar {
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}

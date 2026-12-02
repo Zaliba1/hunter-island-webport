@@ -16,6 +16,7 @@ import { animateMapMove } from './world-view.mjs';
 import { playBattleEffects,playStoryEffects,sceneFade,continueBattleView,carryBattleEffects } from './presentation.mjs';
 import { showBestiary,showMap } from './field-guide.mjs';
 import { languages,translate } from './language.mjs';
+import { fullscreenControls } from './fullscreen.mjs';
 import {advanceMapFrame,createCloudLayer,createSlotSeeds,enterMapScene,startTitleStream,updateCloudLayer} from './scene-random.mjs';
 
 const root=document.querySelector('#game'),status=document.querySelector('#status'),dialog=document.querySelector('#panel');
@@ -24,6 +25,7 @@ try {language=localStorage.getItem('hi-basegame-language') || language;muted=loc
 if(!Object.hasOwn(languages,language))language='en';
 let archive,assets,catalog,game,screen,slot,revision,remembered,records=[],busy=false,cleanMap,enemyTimer,epoch=0;
 const t=(de,en)=>translate(language,de,en);
+const fullscreenButton=fullscreenControls(t);
 function savedVolume(key,fallback){
   try{const item=localStorage.getItem('hi-basegame-'+key);return item===null?fallback:Math.max(0,Math.min(1,Number(item)||0));}
   catch{return fallback;}
@@ -249,7 +251,9 @@ async function titleScreen() {
   endView();hidePanel();document.documentElement.lang=language;
   document.title='Hunter Island · '+t('Das Grundspiel im Browser','The base game in your browser');
   const main=el('div',null,'landing'),card=el('div',null,'card');
-  main.append(languageSelect());root.dataset.phase=archive?'slots':'import';root.replaceChildren(main);
+  const titleTools=el('div',null,'title-tools');
+  titleTools.append(fullscreenButton(),languageSelect());
+  main.append(titleTools);root.dataset.phase=archive?'slots':'import';root.replaceChildren(main);
   if(archive) {
     if (wasPlaying && game) {
       titleStream={seed:withSceneFrames(game).seed};
@@ -372,7 +376,7 @@ function showOptions() {
     button(t('Inselkarte','Island map'),()=>showMap(v,launchPanel(t('Inselkarte','Island map')),destination,id=>{
       destination=id;hidePanel();showGame().catch(alertError);
     }).catch(alertError)),
-    button(t('Spielstand exportieren','Export save'),exported),
+    fullscreenButton(),button(t('Spielstand exportieren','Export save'),exported),
     button(t('Zum Titelbild','Return to title'),async()=>{hidePanel();await refreshSlots();await titleScreen();}),
     button(muted?t('Ton einschalten','Enable sound'):t('Ton ausschalten','Mute sound'),async()=>{
       muted=!muted;storeSetting('muted',String(muted));await soundtrack(muted?null:songForScreen());showOptions();
@@ -414,7 +418,7 @@ async function showGame(faceRight=false,continuingBattle=false) {
   trackSceneFrames();
   const header=el('header',null,'topbar'),brand=el('div',null,'brand'),tools=el('nav',null,'tools');
   brand.append(document.createTextNode('Hunter Island'),el('span',placeName(catalog,game.place.poi),'crumb'));
-  tools.append(button(t('Questbuch','Journal'),showJournal),button(t('Team','Party'),()=>showTeam().catch(alertError)),button(t('Menü','Menu'),showOptions));
+  tools.append(button(t('Questbuch','Journal'),showJournal),button(t('Team','Party'),()=>showTeam().catch(alertError)),fullscreenButton(),button(t('Menü','Menu'),showOptions));
   header.append(brand,tools);
   const area=el('div',null,'play-area');
   const v={c:catalog,g:game,s:screen,slot,assets,t,act:apply,destination,catchSession,showOptions,showJournal,faceRight,

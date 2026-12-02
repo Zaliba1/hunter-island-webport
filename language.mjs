@@ -2,6 +2,8 @@ export const languages={de:'Deutsch',en:'English',fr:'Français',es:'Español',i
 const columns=['fr','es','it','ja'];
 // These are the browser controls. Game dialogue, quest text and names come from the IPA.
 const rows=`
+Full screen|Plein écran|Pantalla completa|Schermo intero|全画面
+Exit full screen|Quitter le plein écran|Salir de pantalla completa|Esci da schermo intero|全画面を終了
 Close|Fermer|Cerrar|Chiudi|閉じる
 Quantity|Quantité|Cantidad|Quantità|数量
 Swap in|Remplacer|Sustituir|Sostituisci|交代
